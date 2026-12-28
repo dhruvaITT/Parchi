@@ -10,6 +10,7 @@ import com.parchiflow.security.AuthUser;
 import com.parchiflow.web.ApiException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.text.Normalizer;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -79,12 +80,15 @@ public class RateCardService {
         sql.append(" ORDER BY canonical_name");
         List<RateCardItemDto> items = jdbc.query(sql.toString(), MAPPER_ROW, args.toArray());
         if (q != null && !q.isBlank()) { // in-memory filter: no LIKE / no SQL built from user text
-            String needle = q.trim().toLowerCase(Locale.ROOT);
-            if (needle.length() > 80) {
+            if (q.trim().length() > 80) {
                 throw new ApiException(HttpStatus.BAD_REQUEST, "q: too long");
             }
-            items = items.stream().filter(it -> it.canonicalName().toLowerCase(Locale.ROOT).contains(needle)
-                    || it.aliases().stream().anyMatch(al -> al.toLowerCase(Locale.ROOT).contains(needle))).toList();
+            // NFC + ZWJ/ZWNJ stripped on both sides, so an NFC query matches an alias stored as NFD.
+            String needle = fold(q);
+            if (!needle.isEmpty()) {
+                items = items.stream().filter(it -> fold(it.canonicalName()).contains(needle)
+                        || it.aliases().stream().anyMatch(al -> fold(al).contains(needle))).toList();
+            }
         }
         return items;
     }
@@ -145,6 +149,14 @@ public class RateCardService {
         return get(me, id);
     }
 
+    /** Partial update used by PATCH. Name, unit and stock stay as stored. */
+    @Transactional
+    public RateCardItemDto patchRate(AuthUser me, long id, RateCardDtos.RatePatchRequest patch, String ip) {
+        RateCardItemDto before = get(me, id);
+        return update(me, id, new RateCardItemRequest(before.canonicalName(), before.aliases(), before.baseUnit(),
+                patch.ratePerBaseUnit(), before.isLoose(), before.inStock(), before.active(), patch.reason()), ip);
+    }
+
     @Transactional
     public void softDelete(AuthUser me, long id, String ip) {
         int n = jdbc.update("UPDATE rate_card_items SET active = FALSE, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND shop_id = ?", id, me.shopId());
@@ -163,6 +175,14 @@ public class RateCardService {
     }
 
     // ------------------------------------------------------------------ helpers
+
+    public List<RateCardDtos.RateHistoryEntry> history(AuthUser me, long id) {
+        Integer n = jdbc.queryForObject("SELECT COUNT(*) FROM rate_card_items WHERE id = ? AND shop_id = ?", Integer.class, id, me.shopId());
+        if (n == null || n == 0) throw notFound();
+        return jdbc.query("SELECT old_rate, new_rate, changed_at, reason FROM rate_history WHERE rate_card_item_id = ? ORDER BY id",
+                (rs, i) -> new RateCardDtos.RateHistoryEntry(rs.getBigDecimal("old_rate"), rs.getBigDecimal("new_rate"),
+                        rs.getObject("changed_at", java.time.OffsetDateTime.class), rs.getString("reason")), id);
+    }
 
     private static ApiException notFound() {
         return new ApiException(HttpStatus.NOT_FOUND, "Rate card item not found");
@@ -196,8 +216,8 @@ public class RateCardService {
         List<String> clean = new ArrayList<>();
         java.util.Set<String> seen = new java.util.HashSet<>();
         for (String a : aliases) {
-            String t = a.trim();
-            if (!t.isEmpty() && seen.add(t.toLowerCase(Locale.ROOT))) {
+            String t = storedAlias(a);
+            if (!t.isEmpty() && seen.add(fold(t))) {
                 clean.add(t);
             }
         }
@@ -210,5 +230,17 @@ public class RateCardService {
         } catch (JsonProcessingException e) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "aliases: invalid");
         }
+    }
+
+    /** Display form stored on write: NFC, with ZWJ and ZWNJ removed. Case is kept. */
+    static String storedAlias(String raw) {
+        if (raw == null) return "";
+        String stripped = raw.replace("\u200C", "").replace("\u200D", "").trim();
+        return Normalizer.normalize(stripped, Normalizer.Form.NFC);
+    }
+
+    /** Comparison form: the stored form, lowercased. */
+    static String fold(String raw) {
+        return storedAlias(raw).toLowerCase(Locale.ROOT);
     }
 }

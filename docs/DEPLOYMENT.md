@@ -13,7 +13,7 @@ Local runs and the default test suite stay on H2 in PostgreSQL mode. Nothing her
 |---|---|---|---|
 | Frontend | Vercel (Hobby) | Node.js 22, `npm run build` in `frontend/` | `frontend/dist` |
 | Backend | Render web service (Free, Docker, Singapore) | `backend/Dockerfile`, Java 21, Spring Boot 3.5 | `parchiflow-backend.jar` |
-| Database | Neon Postgres 18 (Free, Singapore) | Flyway V1–V6, run from a laptop as the owner role | Schema in `public` |
+| Database | Neon Postgres 18 (Free, Singapore) | Flyway V1–V11, run from a laptop as the owner role | Schema in `public` |
 
 ```
 Browser ──HTTPS──▶ Vercel (SPA) ──HTTPS──▶ Render (Spring Boot, prod) ──JDBC/TLS, parchi_app──▶ Neon (direct host)
@@ -22,9 +22,9 @@ Laptop ── Flyway as the owner role, direct host, sslmode=verify-full ──�
 
 The browser never opens a database connection. Do not install the Neon integration on the Vercel project.
 
-**CORS.** `ALLOWED_ORIGIN` is one exact origin (`app.cors.allowed-origin`). It is trimmed and must be `http(s)://host[:port]`. Wildcards, lists, paths, and credentials in the value are rejected at startup. A blank value stops startup. Methods: `GET, POST, PUT, PATCH, DELETE, OPTIONS`. Request headers: `Authorization, Content-Type, X-Parchi-Token, Idempotency-Key`. Preflight cache: 600 seconds. `allowCredentials` is false. Production value is the Vercel production origin only, for example `https://<project>.vercel.app`. Never `*.vercel.app`. Preview deployment URLs are out of scope.
+**CORS.** `ALLOWED_ORIGIN` is one exact origin (`app.cors.allowed-origin`). It is trimmed and must be `http(s)://host[:port]`. Wildcards, lists, paths, and credentials in the value are rejected at startup. A blank value stops startup. Methods: `GET, POST, PUT, PATCH, DELETE, OPTIONS`. Request headers: `Authorization, Content-Type, X-Parchi-Token, X-XSRF-TOKEN, Idempotency-Key`. The response exposes `X-XSRF-TOKEN`. Preflight cache: 600 seconds. `allowCredentials` is true, and the origin list is that one origin, never `*`. Production value is the Vercel production origin only, for example `https://<project>.vercel.app`. Never `*.vercel.app`. Preview deployment URLs are out of scope.
 
-**JWT.** Stateless Bearer HS256. Access tokens last 15 minutes. The SPA keeps the token in memory; a reload signs the user out. No cookies, so CSRF is disabled on purpose. `credentials` stay `omit`.
+**JWT.** Access tokens are Bearer HS256 and last 15 minutes (900 seconds). The SPA keeps the access token in memory. The refresh token is the HttpOnly Secure cookie `pf_refresh` (SameSite=None, Path=`/api/auth`, 7 days). Auth calls use `credentials: include`. CSRF on `POST /api/auth/refresh` and `POST /api/auth/logout` checks the Origin and requires `X-XSRF-TOKEN` to match the `XSRF-TOKEN` cookie.
 
 **Client IP.** `RateLimitFilter` keys buckets on `req.getRemoteAddr()`. The prod profile sets Tomcat's `RemoteIpValve` (`server.forward-headers-strategy: native`, `x-forwarded-for`, `x-forwarded-proto`) so the address comes from Render. Do not switch the strategy to `framework`, and do not clear the internal-proxies list. The three `SERVER_*` variables below only override those defaults.
 
@@ -45,7 +45,6 @@ The browser never opens a database connection. Do not install the Neon integrati
 | `SERVER_FORWARD_HEADERS_STRATEGY` | No | `native` | Optional override. The prod profile already sets `native`. Never `framework`. |
 | `SERVER_TOMCAT_REMOTEIP_REMOTE_IP_HEADER` | No | `x-forwarded-for` | Optional override. The prod profile already sets `x-forwarded-for`. |
 | `SERVER_TOMCAT_REMOTEIP_PROTOCOL_HEADER` | No | `x-forwarded-proto` | Optional override. The prod profile already sets `x-forwarded-proto`. |
-| `AI_ENABLED` | No | `false` | Leave off for the MVP. |
 | `PORT` | Set by Render | `10000` | The image binds `${PORT:-8080}`. `application.yml` also reads `PORT`. |
 
 Hikari defaults live in `application-prod.yml` and can be overridden:
@@ -91,9 +90,9 @@ mvn -B flyway:migrate \
   -Dflyway.password='<owner-password>'
 ```
 
-Expect `Successfully applied` through version 6, or that the schema is up to date. Versions are recorded in `flyway_schema_history`.
+Expect `Successfully applied` through version 11, or that the schema is up to date. Versions are recorded in `flyway_schema_history`. V7 is already applied in production. Apply V8–V11 before the API that uses them is deployed. V10 rewrites `ck_po_status` and `ck_shops_lang`. It does not drop `payment_status`, `payment_mode`, or `udhaar_records`.
 
-There is no seed. No Flyway data migration, no `CommandLineRunner`, and no SQL seed file. After V1–V6, create the first shopkeeper with `POST /api/auth/register`, then add rate-card rows through the API.
+There is no seed. No Flyway data migration, no `CommandLineRunner`, and no SQL seed file. After the schema is current, create the first shopkeeper with `POST /api/auth/register`, then add rate-card rows through the API.
 
 `V6__perf_indexes.sql` is applied from that exact file. Do not edit or renumber it; Flyway checksums it.
 
@@ -138,6 +137,14 @@ Check, connected as `parchi_app`: `CREATE TABLE x(i int)`, `UPDATE audit_logs SE
 
 There are no default table privileges. After every later migration, grant on the new tables again. Append-only tables get `SELECT` and `INSERT` only.
 
+After V8–V11, still as the owner, grant the two new tables. `upi_id` is a column on `shops`, which already has `UPDATE`. The API inserts, selects, and updates `refresh_tokens` (rotation and revocation). It does not delete those rows. It selects, inserts, and deletes `shop_page_layout` (a save replaces the shop's rows). Re-run the sequence grant so the new identity sequences are usable if default privileges were not already in place.
+
+```sql
+GRANT SELECT, INSERT, UPDATE ON refresh_tokens TO parchi_app;
+GRANT SELECT, INSERT, DELETE ON shop_page_layout TO parchi_app;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO parchi_app;
+```
+
 Rotate `parchi_app`'s password after setup and if it might have leaked, then update `DB_PASSWORD` on Render.
 
 ## 4. Backend — Render
@@ -156,15 +163,15 @@ The process binds `${PORT:-8080}`. `backend/.dockerignore` excludes `target/`, `
 | Region | Singapore |
 | Instance | Free (512 MB) |
 | Health check | `/api/public/health` (no database call) |
-| Auto-deploy | On the linked branch |
+| Auto-deploy | Off. GitHub Actions deploys the tested commit (§9). |
 
-Set the §2 variables before the first deploy. `ALLOWED_ORIGIN` can be a temporary exact origin until the Vercel production URL exists; update it and redeploy. Migrate (§3.1) before the first deploy and before any deploy that adds a migration. Render does not migrate.
+Set the §2 variables before the first deploy. `ALLOWED_ORIGIN` can be a temporary exact origin until the Vercel production URL exists; update it and redeploy. Migrate (§3.1) before the first deploy and before any deploy that adds a migration. Render does not migrate. Leave Auto-Deploy Off. On Commit and After CI Checks Pass each start a deploy beside the hook in §9.
 
 ## 5. Frontend — Vercel
 
 `frontend/vercel.json` rewrites every path except `/assets/*` to `/index.html`, so a missing hashed file returns 404 instead of the SPA shell. `/p/<shopSlug>` is client-side routing and does fall back to `index.html`.
 
-Headers on every path: `Content-Security-Policy-Report-Only` (`default-src 'none'`, `script-src 'self'`, `style-src 'self'`, `img-src` is `'self' data:`, `connect-src 'self' https://*.onrender.com`, `font-src 'self'`, `frame-ancestors 'none'`, `base-uri 'none'`, `form-action 'none'`), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Permissions-Policy` (camera, microphone, geolocation and payment disabled), and `Cross-Origin-Opener-Policy: same-origin`. The CSP does not mention `vercel.live`. `connect-src` is a wildcard only while the policy is Report-Only. Before it is enforced, `connect-src` must be narrowed to the exact backend origin (for example `https://<backend>.onrender.com`). `/assets/(.*)` is `Cache-Control: public, max-age=31536000, immutable`. Other paths are `Cache-Control: no-cache`. Leave the CSP in Report-Only until the browser console is clean; `style-src` stays `'self'` unless a report shows inline styles.
+Headers on every path: enforcing `Content-Security-Policy` (`default-src 'none'`, `script-src 'self'`, `style-src 'self' 'sha256-kAApudxpTi9mfjlC9lC8ZaS9xFHU9/NLLbB173MU7SU='` for the Radix scroll lock, `style-src-attr 'unsafe-inline'` for the shop-page drag handle, `img-src` is `'self' data: https://upload.wikimedia.org`, `connect-src 'self' https://parchiflow-api.onrender.com`, `font-src 'self'`, `frame-ancestors 'none'`, `base-uri 'none'`, `form-action 'none'`), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Permissions-Policy` (camera, microphone, geolocation and payment disabled), and `Cross-Origin-Opener-Policy: same-origin`. The CSP does not mention `vercel.live`. `/assets/(.*)` is `Cache-Control: public, max-age=31536000, immutable`. Other paths are `Cache-Control: no-cache`.
 
 | Setting | Value |
 |---|---|
@@ -173,12 +180,13 @@ Headers on every path: `Content-Security-Policy-Report-Only` (`default-src 'none
 | Node.js | 22 |
 | Build | `npm run build` |
 | Output | `dist` |
-| Production env | `VITE_API_BASE_URL=https://<backend>.onrender.com` only |
+| Production env | `VITE_API_BASE_URL=https://parchiflow-api.onrender.com` only |
+| Git deploys of `main` | Off. `frontend/vercel.json` sets `git.deploymentEnabled.main` to false (§9). |
 | Deployment Protection | On for previews |
 
 Do not install the Neon integration. After the first production deployment, set Render `ALLOWED_ORIGIN` to that exact origin (for example `https://<project>.vercel.app`) and redeploy the API. A later change to `VITE_API_BASE_URL` needs a new Production build.
 
-Before the CSP is enforced, edit `frontend/vercel.json` so `connect-src` is the exact backend origin and not `https://*.onrender.com`, redeploy the frontend, and confirm the browser reports no violations. Only then rename `Content-Security-Policy-Report-Only` to `Content-Security-Policy`.
+`connect-src` is exactly `https://parchiflow-api.onrender.com`, the production API. A different Render hostname needs that directive updated before the browser will call it. `style-src` also allows the Radix scroll-lock hash `sha256-kAApudxpTi9mfjlC9lC8ZaS9xFHU9/NLLbB173MU7SU=`.
 
 ## 6. Checks after deploy
 
@@ -187,6 +195,8 @@ API=https://<backend>.onrender.com
 WEB=https://<project>.vercel.app
 curl -i "$API/api/public/health"
 # 200 {"status":"UP","app":"ParchiFlow","stage":4}
+# On Render the body also has "commit": "<40-char SHA of the running deploy>".
+# Local and tests omit commit. Do not set RENDER_GIT_COMMIT yourself; Render sets it.
 curl -i -X OPTIONS "$API/api/auth/login" \
   -H "Origin: $WEB" -H "Access-Control-Request-Method: POST" \
   -H "Access-Control-Request-Headers: content-type,authorization"
@@ -210,7 +220,7 @@ In the browser: register and login without CORS errors, the creator card loads, 
 
 ## 7. Rollback
 
-**Render.** Deploys → a previous successful deploy → Rollback. On the Free plan that is limited to the two most recent previous deploys, and a dashboard rollback disables auto-deploy. Render does not revert env var edits.
+**Render.** Deploys → a previous successful deploy → Rollback. On the Free plan that is limited to the two most recent previous deploys, and a dashboard rollback disables auto-deploy. Auto-deploy is already Off (§9). The next successful run of the Deploy workflow ships the tip of `main` again, which replaces a rollback. Render does not revert env var edits.
 
 **Vercel.** Project → Deployments → the previous production deployment → Promote to Production. That restores the build, including the `VITE_API_BASE_URL` baked into it. Do not promote a preview deployment that was built without the Production variable.
 
@@ -235,3 +245,48 @@ pg_dump "postgresql://<owner-role>@<endpoint>.ap-southeast-1.aws.neon.tech/<dbna
 ```
 
 Provider limits were checked against Render, Neon, and Vercel documentation on 14 December 2026 and can change.
+
+## 9. Continuous delivery
+
+Pushes to `main` run the CI workflow (H2 tests, Postgres 18 tests, frontend build). When that run succeeds, the Deploy workflow deploys that commit to Render and to Vercel production, then smoke-checks both. Pull requests run CI only. Vercel still builds a preview of the pull-request branch through its Git integration.
+
+Deploy runs one at a time (`concurrency` group `production-deploy`, `cancel-in-progress: false`). A newer commit already on `main` causes the older run to skip rather than roll production back. Actions → Deploy → Run workflow, on `main`, is the manual path: it re-runs the test suite, then deploys. Any other branch fails that workflow and does not deploy.
+
+### Why it is split this way
+
+- **Render is a deploy hook, and Auto-Deploy is Off.** After CI Checks Pass treats a skipped check as passed, and a smoke-check job in the same check suite is still running while Render is deciding. The hook deploys the SHA CI tested (`ref` on the hook URL). Render turns Auto-Deploy off when a deploy hook deploys a specific commit; set it to Off yourself before the first run so the git push does not start a second deploy.
+- **Vercel production is the CLI. Previews stay on Git.** `git.deploymentEnabled.main` is `false`, so a push to `main` does not start a Git production deployment. Other branches still do. Unspecified branches default to enabled, and a pull request deploys its head branch, not `main`. The CLI builds with the Production environment variables already on the Vercel project. `VITE_API_BASE_URL` is not copied to GitHub.
+- **The deploy workflow is the file on `main`.** `workflow_run` uses that file, so a pull request cannot change the deploy steps or read the production environment's secrets.
+- **Smoke checks wait until the new process is serving.** Render keeps the previous instance up until the new one is healthy, so HTTP 200 can be the old build. `/api/public/health` adds `commit` from `RENDER_GIT_COMMIT`. Deploy polls for up to 20 minutes for `status` `UP` and that commit. That budget is the Docker build plus a free-instance cold start (about 1–2 minutes once the process is starting). The frontend poll waits until `GET /` returns 200 and the HTML contains `ParchiFlow`.
+
+Application runtime secrets stay on Render. Do not put `JWT_SECRET`, `DB_URL`, `DB_USER`, or `DB_PASSWORD` in GitHub or on Vercel.
+
+### Before the first production run
+
+Do this before merging the workflow, or the merge commit is deployed by the host and again by Actions.
+
+1. GitHub → Settings → Environments → New environment → name it `production`. Do not add required reviewers. A reviewer pauses the deploy until a person approves it.
+2. On that environment, add the four secrets below. Environment secrets are the ones the Deploy jobs see (`environment: production`).
+3. Render → `parchiflow-api` → Settings → Build & Deploy → Auto-Deploy → **Off**.
+4. Leave the Vercel Git connection in place. Production deploys of `main` stop because of `frontend/vercel.json`, which is on the commit you merge. Do not add a Vercel deploy hook for `main`.
+
+| GitHub secret | What to store |
+|---|---|
+| `RENDER_DEPLOY_HOOK_URL` | Render → `parchiflow-api` (`srv-dcgdhps9v7es7396hcag`) → Settings → Deploy → Deploy Hook. The URL only. Do not append `ref`; the workflow does. If you regenerate the hook, update this secret. |
+| `VERCEL_TOKEN` | Vercel → Account Settings → Tokens. A token that can deploy the `parchiflow` project. If the token form can limit scope to that project, use that limit. |
+| `VERCEL_ORG_ID` | `team_1i8WjLlm46s1S0ih7lEg7843` |
+| `VERCEL_PROJECT_ID` | `prj_JPZ6y7vZF5MCzXHblsKPpPWzjTzw` |
+
+`VERCEL_ORG_ID` and `VERCEL_PROJECT_ID` identify the team and the project. They are stored as secrets so the workflow does not hard-code them. They are not application secrets.
+
+| Dashboard | Set it to |
+|---|---|
+| Render Auto-Deploy | **Off**. Not On Commit. Not After CI Checks Pass. |
+| Render health check | `/api/public/health` (unchanged). |
+| Render env vars | Unchanged. The workflow does not set them. |
+| Vercel Git | Stays connected, so pull requests keep preview deployments. |
+| Vercel production branch | `main`. |
+| Vercel `VITE_API_BASE_URL` | Production only. `https://parchiflow-api.onrender.com`. Not a GitHub secret. |
+| Vercel Deployment Protection | On for Preview. Production stays public so the smoke check can request `/`. |
+
+The Deploy workflow's permissions are `contents: read`. It does not request an OIDC token. Vercel CLI `69.2.0` is installed in the job and reads `VERCEL_TOKEN` from the environment; the workflow does not pass `--token`. The commands run at the repository root so the project's Root Directory (`frontend`) from `vercel pull` is applied once. `vercel build --prod` then `vercel deploy --prebuilt --prod` uploads that build. There is no second production build from Git.

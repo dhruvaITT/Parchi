@@ -37,4 +37,11 @@ public final class RateCardDtos {
             boolean inStock,
             boolean active,
             OffsetDateTime updatedAt) {}
+
+    public record RateHistoryEntry(BigDecimal oldRate, BigDecimal newRate, OffsetDateTime changedAt, String reason) {}
+
+    /** Spec rate update: only the new rate and an optional reason. Other fields stay as they are. */
+    public record RatePatchRequest(
+            @NotNull @DecimalMin("0.01") @DecimalMax("99999.99") @Digits(integer = 5, fraction = 2) BigDecimal ratePerBaseUnit,
+            @Size(max = 255) @Pattern(regexp = AuthDtos.NO_CTRL, message = "must not contain control characters") String reason) {}
 }

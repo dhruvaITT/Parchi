@@ -14,12 +14,13 @@ import jakarta.validation.Valid;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
@@ -49,6 +50,13 @@ public class ParchiController {
         return service.detail(me, id);
     }
 
+    /** Soft-delete. Another shop's id, an unknown id, and a second delete are the same 404. */
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void delete(@AuthenticationPrincipal AuthUser me, @PathVariable long id, HttpServletRequest req) {
+        service.delete(me, id, req.getRemoteAddr());
+    }
+
     /** Walk-in / quick-bill parchi (origin SHOP). */
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
@@ -57,12 +65,17 @@ public class ParchiController {
         return service.detail(me, id);
     }
 
-    @PostMapping("/parse")
+    @PostMapping({"/parse", "/parse-shorthand"})
     public ParseParchiResponse parse(@AuthenticationPrincipal AuthUser me, @Valid @RequestBody ParseParchiRequest body) {
         return parse.parse(me.shopId(), body.rawText());
     }
 
-    @PutMapping("/{id}/reconcile")
+    @PostMapping("/{id}/cancel")
+    public ParchiDetail cancel(@AuthenticationPrincipal AuthUser me, @PathVariable long id, HttpServletRequest req) {
+        return service.cancel(me, id, req.getRemoteAddr());
+    }
+
+    @RequestMapping(path = "/{id}/reconcile", method = {RequestMethod.PUT, RequestMethod.PATCH})
     public ParchiDetail reconcile(@AuthenticationPrincipal AuthUser me, @PathVariable long id, @Valid @RequestBody ReconcileRequest body,
                                   HttpServletRequest req) {
         return service.reconcile(me, id, body, req.getRemoteAddr());

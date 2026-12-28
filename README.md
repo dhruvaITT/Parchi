@@ -134,11 +134,11 @@ cd frontend && npm ci && npm test && npm run build
 
 Every pull request and every push to `main` runs `.github/workflows/ci.yml`: backend tests on H2, backend tests on Postgres 18, and the frontend build. Actions are pinned by commit SHA. Workflow permissions are `contents: read`.
 
-A successful CI run on a push to `main` starts `.github/workflows/deploy.yml`. That workflow deploys the API with a Render deploy hook and the frontend with the Vercel CLI, then waits until the API health check reports `UP` for that commit and the site `/` returns 200. Pull requests do not deploy production. They still get a Vercel preview from the Git integration. `frontend/vercel.json` turns off Git deployments of `main` so production is not deployed twice.
+A successful CI run on a push to `main` starts `.github/workflows/deploy.yml`. That workflow deploys the CI-tested commit to the API with the Render CLI and the frontend with the Vercel CLI, then waits until the API health check reports `UP` for that commit and the site `/` returns 200. Pull requests do not deploy production. They still get a Vercel preview from the Git integration. `frontend/vercel.json` turns off Git deployments of `main` so production is not deployed twice.
 
 The Deploy jobs use the GitHub environment `production` and do not overlap (`concurrency`, `cancel-in-progress: false`). Actions → Deploy → Run workflow on `main` re-runs the tests and deploys if you need a manual run.
 
-GitHub secrets for that environment: `RENDER_DEPLOY_HOOK_URL`, `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`. The dashboard toggles (Render Auto-Deploy Off, Vercel Git left connected) and the exact values to copy are in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). Runtime secrets stay on Render.
+GitHub secrets for that environment: `RENDER_API_KEY`, `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`. The dashboard toggles (Render Auto-Deploy Off, Vercel Git left connected) and setup details are in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). Runtime secrets stay on Render.
 
 ## Security
 

@@ -125,12 +125,40 @@ jobs:
             echo "Skipping the Render deploy."
           fi
 
-      - name: Trigger the deploy hook
+      - name: Install Render CLI
+        if: steps.tip.outputs.current == 'true'
+        run: |
+          set -euo pipefail
+          version="2.46.1"
+          archive="cli_${version}_linux_amd64.zip"
+          base_url="https://github.com/render-oss/cli/releases/download/v${version}"
+          curl --fail --silent --show-error --location "$base_url/$archive" --output "$RUNNER_TEMP/$archive"
+          curl --fail --silent --show-error --location "$base_url/cli_${version}_SHA256SUMS" --output "$RUNNER_TEMP/cli_SHA256SUMS"
+          expected="$(awk -v file="$archive" '$2 == file { print $1 }' "$RUNNER_TEMP/cli_SHA256SUMS")"
+          if [[ ! "$expected" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "Render CLI checksum is missing or invalid." >&2
+            exit 1
+          fi
+          echo "$expected  $RUNNER_TEMP/$archive" | sha256sum --check
+          unzip -q "$RUNNER_TEMP/$archive" -d "$RUNNER_TEMP"
+          install -m 0755 "$RUNNER_TEMP/cli_v${version}" "$RUNNER_TEMP/render"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+
+      - name: Trigger the Render deploy
         if: steps.tip.outputs.current == 'true'
         env:
-          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
           DEPLOY_SHA: ${{ needs.gate.outputs.sha }}
-        run: bash .github/scripts/render-deploy-hook.sh
+        run: |
+          set -euo pipefail
+          if [[ -z "$RENDER_API_KEY" ]]; then
+            echo "Missing environment secret RENDER_API_KEY" >&2
+            exit 1
+          fi
+          render deploys create srv-dcgdhps9v7es7396hcag \
+            --commit "$DEPLOY_SHA" \
+            --output json \
+            --confirm
 
       - name: Wait for this commit to serve /api/public/health
         if: steps.tip.outputs.current == 'true'

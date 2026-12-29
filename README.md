@@ -2,9 +2,6 @@
 
 Fast digital parchi for kirana shops: a daily rate card, a customer slip in twelve Indian languages, weigh-in reconciliation, and a finalised itemised slip. Payment happens outside the app.
 
-[![CI](https://github.com/dhruvaop/Parchi/actions/workflows/ci.yml/badge.svg)](https://github.com/dhruvaop/Parchi/actions/workflows/ci.yml)
-[![Deploy](https://github.com/dhruvaop/Parchi/actions/workflows/deploy.yml/badge.svg)](https://github.com/dhruvaop/Parchi/actions/workflows/deploy.yml)
-
 **Live:** [parchiflow-virid.vercel.app](https://parchiflow-virid.vercel.app) · [API health](https://parchiflow-api.onrender.com/api/public/health)
 
 ## What it is

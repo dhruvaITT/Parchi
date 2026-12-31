@@ -1,0 +1,221 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+:root {
+  --radius: 1.375rem;
+  --background: #fffff4;
+  --foreground: #101a52;
+  --card: #ffffff;
+  --card-foreground: #101a52;
+  --primary: #182473;
+  --primary-foreground: #ffffff;
+  --secondary: #e6e8f8;
+  --secondary-foreground: #182473;
+  --muted: #eef0fa;
+  --muted-foreground: #3e4a78;
+  --border: #d9dbea;
+  /* #767d96 on white is about 4.1:1, above the 3:1 UI-boundary minimum. */
+  --input: #767d96;
+  /* #3e4a78 on white is about 8.5:1, above the 4.5:1 placeholder-text minimum. */
+  --placeholder: #3e4a78;
+  --ring: #182473;
+  --paper: #f4efd4;
+  --paper-strip: #f6f1dc;
+  --receipt-edge: #e4d7ae;
+  --ok-fg: #166534;
+  --ok-bg: #dcfce7;
+  --check-fg: #92400e;
+  --check-bg: #fef3c7;
+  --stop-fg: #991b1b;
+  --stop-bg: #fee2e2;
+  --mute-fg: #475569;
+  --mute-bg: #e2e8f0;
+  color-scheme: light;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-placeholder: var(--placeholder);
+  --color-ring: var(--ring);
+  --color-paper: var(--paper);
+  --color-paper-strip: var(--paper-strip);
+  --color-receipt-edge: var(--receipt-edge);
+  --color-ok-fg: var(--ok-fg);
+  --color-ok-bg: var(--ok-bg);
+  --color-check-fg: var(--check-fg);
+  --color-check-bg: var(--check-bg);
+  --color-stop-fg: var(--stop-fg);
+  --color-stop-bg: var(--stop-bg);
+  --color-mute-fg: var(--mute-fg);
+  --color-mute-bg: var(--mute-bg);
+  --radius-sm: calc(var(--radius) - 10px);
+  --radius-md: calc(var(--radius) - 6px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
+@layer base {
+  * { @apply border-border; }
+  html { scroll-behavior: smooth; }
+  body {
+    @apply bg-background text-foreground antialiased;
+    /* System fonts only (no external font CDN): Indic scripts fall back to the OS Noto/Nirmala/Mukta fonts. */
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Noto Sans Devanagari", "Noto Sans Bengali",
+      "Noto Sans Tamil", "Noto Sans Telugu", "Noto Sans Kannada", "Noto Sans Malayalam", "Noto Sans Gujarati",
+      "Noto Sans Gurmukhi", "Noto Sans Odia", "Noto Sans Oriya", sans-serif;
+  }
+  input, textarea, select, button { font-family: inherit; }
+  input::placeholder, textarea::placeholder {
+    color: var(--placeholder);
+    opacity: 1;
+  }
+  input[type="checkbox"] {
+    accent-color: var(--primary);
+    width: 1.05rem;
+    height: 1.05rem;
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  ::selection { background: #d9def8; color: #101a52; }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+  }
+}
+
+/* Editorial wordmark: Latin display plus the same word in Indic scripts. */
+.wordmark-latin {
+  display: block;
+  font-size: clamp(3.4rem, 9vw, 6.2rem);
+  font-weight: 800;
+  letter-spacing: -0.045em;
+  line-height: 0.9;
+}
+.wordmark-scripts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.15rem 0.85rem;
+  margin-top: 0.7rem;
+  /* Local faces only. Listed so an installed Noto Indic family is used instead of a missing-glyph box. */
+  font-family: "Noto Sans Devanagari", "Noto Sans Bengali", "Noto Sans Tamil", "Noto Sans Telugu", "Noto Sans Kannada",
+    "Noto Sans Malayalam", "Noto Sans Gujarati", "Noto Sans Gurmukhi", "Noto Sans Odia", "Noto Sans Oriya", "Noto Sans", sans-serif;
+  font-size: clamp(1.2rem, 2.6vw, 1.75rem);
+  font-weight: 700;
+  letter-spacing: 0;
+  line-height: 1.35;
+  color: var(--primary);
+}
+[lang="or"] {
+  font-family: "Noto Sans Oriya", "Noto Sans Odia", sans-serif;
+  font-synthesis: none;
+}
+
+.hero-wash {
+  background:
+    radial-gradient(820px 420px at 18% 0%, #f3edcf, transparent 68%),
+    linear-gradient(#fffff8, #e7e9f8 145%);
+}
+
+.ink-panel {
+  border-radius: 1.75rem;
+  background: linear-gradient(155deg, #0c1244, #182473 58%, #2a3a9c);
+  color: #f7f4ea;
+  box-shadow: 0 28px 60px -28px rgb(12 18 68 / 0.6);
+}
+
+.panel {
+  border-radius: 1.375rem;
+  border: 1px solid var(--border);
+  background: #fff;
+  box-shadow: 0 24px 60px -32px rgb(16 26 82 / 0.35);
+}
+
+.receipt {
+  border-radius: 1.35rem;
+  border: 1px solid var(--receipt-edge);
+  background: var(--paper);
+  color: #101a52;
+  box-shadow: 0 18px 40px -24px rgb(16 26 82 / 0.4);
+}
+.receipt-rule {
+  border-top: 1px dashed #c9b98a;
+}
+
+@layer components {
+  .kicker {
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--primary);
+  }
+}
+
+.skip-link {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+.skip-link:focus {
+  position: fixed;
+  left: 1rem;
+  top: 1rem;
+  z-index: 50;
+  width: auto;
+  height: auto;
+  margin: 0;
+  overflow: visible;
+  clip: auto;
+  white-space: normal;
+  border-radius: 999px;
+  background: var(--primary);
+  color: #fff;
+  padding: 0.6rem 1rem;
+  font-weight: 700;
+}
+
+@keyframes rise {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+@media print {
+  header, footer, .no-print, button, nav { display: none !important; }
+  .receipt { box-shadow: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .rise { animation: rise 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+  .rise-2 { animation-delay: 0.08s; }
+}
+
+/* Indic vowel signs break when letters are tracked or forced to capitals. */
+:is(:lang(hi), :lang(bn), :lang(as), :lang(mr), :lang(ta), :lang(te), :lang(gu), :lang(kn), :lang(ml), :lang(pa), :lang(or)) :where(h1, h2, h3, h4, .kicker, .hero-promise, [class*="tracking-"], [class*="uppercase"]) {
+  letter-spacing: 0;
+  text-transform: none;
+}
+:is(:lang(hi), :lang(bn), :lang(as), :lang(mr), :lang(ta), :lang(te), :lang(gu), :lang(kn), :lang(ml), :lang(pa), :lang(or)) .hero-promise {
+  line-height: 1.45;
+}
+:is(:lang(hi), :lang(bn), :lang(as), :lang(mr), :lang(ta), :lang(te), :lang(gu), :lang(kn), :lang(ml), :lang(pa), :lang(or)) .wordmark-latin {
+  letter-spacing: -0.045em;
+  text-transform: none;
+}

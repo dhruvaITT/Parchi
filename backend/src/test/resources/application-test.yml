@@ -1,0 +1,17 @@
+spring:
+  datasource:
+    # H2 unless the CI job sets TEST_DB_*. Never read DB_URL: a shell that has
+    # production Neon credentials exported must not send test writes there.
+    url: ${TEST_DB_URL:jdbc:h2:mem:parchiflow_test;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;DB_CLOSE_DELAY=-1}
+    username: ${TEST_DB_USER:sa}
+    password: ${TEST_DB_PASSWORD:}
+app:
+  jwt:
+    # test-only throwaway value, NOT a real secret
+    secret: test-only-throwaway-secret-0123456789-abcdefghij
+  cors:
+    allowed-origin: http://localhost:5173
+  rate-limit:
+    auth-per-minute: 100000   # RateLimitTest overrides this to the real default
+    public-parchi-per-ip: 100000
+    public-parchi-per-shop: 100000
